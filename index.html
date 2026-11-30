@@ -1042,6 +1042,9 @@
       const mensaje=document.getElementById("solicitud-mensaje");
       if(!form||!extra||!publicar)return;
       let seguimientoTimer=null;
+      let activa=null, cancelando=false;
+      const clave="sinVueltasSolicitudSegura";
+      const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
       form.addEventListener("submit",e=>{
         e.preventDefault();
@@ -1052,6 +1055,8 @@
 
       function detenerSeguimientoLocal(){
         if(seguimientoTimer){clearInterval(seguimientoTimer);seguimientoTimer=null;}
+        activa=null;
+        localStorage.removeItem(clave);
         localStorage.removeItem("sinVueltasSolicitudActiva");
       }
 
@@ -1072,18 +1077,24 @@
         const otra=document.getElementById("hacer-otra-solicitud");
         const cancelar=document.getElementById("cancelar-solicitud");
         if(otra)otra.onclick=prepararOtraSolicitud;
-        if(cancelar)cancelar.onclick=()=>{
-          detenerSeguimientoLocal();
-          mensaje.innerHTML=`<div style="margin-top:16px;padding:20px;border:1px solid rgba(255,255,255,.16);border-radius:16px;background:rgba(255,255,255,.04)">
-            <div style="font-weight:800;margin-bottom:8px">Seguimiento cancelado en este dispositivo</div>
-            <div style="opacity:.75;line-height:1.5">La solicitud sigue registrada en Sin Vueltas. Este botón no borra ni modifica la solicitud en Supabase.</div>
-            <button type="button" id="hacer-otra-solicitud" class="search-main-button" style="width:100%;margin-top:16px">Hacer otra solicitud <span>→</span></button>
-          </div>`;
-          const nueva=document.getElementById("hacer-otra-solicitud");
-          if(nueva)nueva.onclick=prepararOtraSolicitud;
-          publicar.disabled=false;
-          publicar.innerHTML='Publicar solicitud <span>→</span>';
+        if(cancelar)cancelar.onclick=async()=>{
+          if(!activa||cancelando||!confirm("¿Cancelar esta solicitud?"))return;
+          cancelando=true; cancelar.disabled=true;
+          try{
+            const {data,error}=await supabaseClient.rpc("cancelar_solicitud",{p_solicitud_id:activa.id,p_token:activa.token});
+            if(error)throw error;
+            if(data!==true){alert("La solicitud ya está cerrada o no pudo cancelarse.");return;}
+            mostrarCancelada();
+          }catch(error){console.error(error);alert("No se pudo cancelar. La solicitud sigue activa hasta confirmar su estado.");}
+          finally{cancelando=false;cancelar.disabled=false;}
         };
+      }
+
+      function mostrarCancelada(){
+        detenerSeguimientoLocal();
+        mensaje.innerHTML='<div style="margin-top:16px;padding:20px;border:1px solid rgba(255,255,255,.16);border-radius:16px"><strong>Solicitud cancelada ✓</strong><p>La solicitud fue cerrada en Sin Vueltas.</p><button type="button" id="hacer-otra-solicitud" class="search-main-button" style="width:100%">Hacer otra solicitud</button></div>';
+        document.getElementById("hacer-otra-solicitud").onclick=prepararOtraSolicitud;
+        publicar.disabled=true;publicar.textContent="Solicitud cancelada";
       }
 
       function botonesSolicitud(){
@@ -1097,8 +1108,8 @@
         const n=Number(d.cantidad_matches||0);
         mensaje.innerHTML=`<div style="margin-top:16px;padding:20px;border:1px solid rgba(20,231,183,.30);border-radius:16px;background:rgba(20,231,183,.06)">
           <div style="color:#14e7b7;font-weight:800;margin-bottom:10px">✓ SOLICITUD PUBLICADA</div>
-          <div style="font-size:1.05rem;font-weight:800;margin-bottom:4px">${d.servicio}</div>
-          <div style="opacity:.75;margin-bottom:16px">${d.localidad} · SV-${String(d.solicitud_id).padStart(6,"0")}</div>
+          <div style="font-size:1.05rem;font-weight:800;margin-bottom:4px">${esc(d.servicio)}</div>
+          <div style="opacity:.75;margin-bottom:16px">${esc(d.localidad)} · SV-${String(d.solicitud_id).padStart(6,"0")}</div>
           <div style="margin-bottom:8px">${n>0?`✓ Encontramos <strong>${n}</strong> profesional${n===1?"":"es"} compatible${n===1?"":"s"}.`:"Todavía no encontramos un profesional compatible."}</div>
           <div style="margin-top:14px;display:flex;gap:9px;align-items:center;color:#14e7b7;font-weight:700"><span style="width:9px;height:9px;display:inline-block;border-radius:50%;background:#14e7b7;box-shadow:0 0 12px #14e7b7"></span>Esperando respuestas...</div>
           <div style="margin-top:8px;opacity:.68;font-size:.85rem">Sin Vueltas está consultando profesionales disponibles.</div>
@@ -1111,8 +1122,8 @@
         const w=d.profesional_whatsapp?String(d.profesional_whatsapp).replace(/\D/g,""):"";
         mensaje.innerHTML=`<div style="margin-top:16px;padding:22px;border:1px solid rgba(20,231,183,.45);border-radius:16px;background:rgba(20,231,183,.10)">
           <div style="color:#14e7b7;font-weight:900;font-size:1.1rem;margin-bottom:14px">✓ ¡TENÉS UNA RESPUESTA!</div>
-          <div style="font-size:1.3rem;font-weight:900;margin-bottom:4px">${d.profesional_nombre||"Un profesional"}</div>
-          <div style="opacity:.8">${d.profesional_oficio||""}${d.profesional_localidad?" · "+d.profesional_localidad:""}</div>
+          <div style="font-size:1.3rem;font-weight:900;margin-bottom:4px">${esc(d.profesional_nombre||"Un profesional")}</div>
+          <div style="opacity:.8">${esc(d.profesional_oficio||"")}${d.profesional_localidad?" · "+esc(d.profesional_localidad):""}</div>
           <div style="margin-top:16px;line-height:1.5">Está interesado en ayudarte con tu solicitud <strong>SV-${String(d.solicitud_id).padStart(6,"0")}</strong>.</div>
           ${w?`<button type="button" id="contactar-whatsapp" class="search-main-button" style="width:100%;margin-top:18px">Contactar por WhatsApp <span>→</span></button>`:`<div style="margin-top:16px;opacity:.75;font-size:.88rem">El profesional está interesado. Estamos preparando el contacto.</div>`}
           ${botonesSolicitud()}
@@ -1129,19 +1140,23 @@
       }
 
       async function consultarEstado(id){
-        if(typeof supabaseClient==="undefined"||!id)return;
-        const {data,error}=await supabaseClient.rpc("estado_solicitud_cliente",{p_solicitud_id:Number(id)});
-        if(error){console.error("Error consultando estado:",error);return;}
+        if(typeof supabaseClient==="undefined"||!activa||cancelando||activa.id!==id)return;
+        const actual=activa;
+        const {data,error}=await supabaseClient.rpc("estado_solicitud_segura",{p_solicitud_id:Number(id),p_token:actual.token});
+        if(activa!==actual||cancelando)return;
+        if(error){console.error("Error consultando estado:",error);mensaje.textContent="No pudimos consultar el estado. Reintentando…";return;}
         const d=Array.isArray(data)?data[0]:data;
         if(!d)return;
+        if(d.estado_solicitud==="cancelada"){mostrarCancelada();return;}
         if(Number(d.cantidad_interesados)>0){
           mostrarInteresado(d);
           if(seguimientoTimer){clearInterval(seguimientoTimer);seguimientoTimer=null;}
         }else mostrarBuscando(d);
       }
 
-      function iniciarSeguimiento(id){
-        localStorage.setItem("sinVueltasSolicitudActiva",String(id));
+      function iniciarSeguimiento(id,token){
+        activa={id:Number(id),token};
+        localStorage.setItem(clave,JSON.stringify(activa));
         consultarEstado(id);
         if(seguimientoTimer)clearInterval(seguimientoTimer);
         seguimientoTimer=setInterval(()=>consultarEstado(id),5000);
@@ -1158,11 +1173,13 @@
         if(typeof supabaseClient==="undefined"){mensaje.textContent="No pudimos conectar con Sin Vueltas. Recargá la página e intentá nuevamente.";return;}
         publicar.disabled=true; publicar.textContent="Buscando profesionales..."; mensaje.textContent="";
         try{
-          const {data:solicitudId,error:solicitudError}=await supabaseClient.rpc("publicar_solicitud",{p_cliente_nombre:nombre,p_telefono:telefono,p_servicio:servicio,p_localidad:localidad,p_modalidad:urgente?"urgente":"ahora",p_descripcion:descripcion,p_tipo_cliente:"domicilio",p_urgente:urgente});
+          const {data:solicitudId,error:solicitudError}=await supabaseClient.rpc("publicar_solicitud_segura",{p_cliente_nombre:nombre,p_telefono:telefono,p_servicio:servicio,p_localidad:localidad,p_modalidad:urgente?"urgente":"ahora",p_descripcion:descripcion,p_tipo_cliente:"domicilio",p_urgente:urgente});
           if(solicitudError)throw solicitudError;
-          const id=Array.isArray(solicitudId)?solicitudId[0]:solicitudId;
+          const respuesta=Array.isArray(solicitudId)?solicitudId[0]:solicitudId;
+          const id=Number(respuesta?.solicitud_id), token=respuesta?.token;
+          if(!id||!token)throw new Error("Respuesta de publicación incompleta");
           // El pedido ya existe: guardar su ID ANTES de intentar el matching.
-          localStorage.setItem("sinVueltasSolicitudActiva",String(id));
+          localStorage.setItem(clave,JSON.stringify({id,token}));
           publicar.textContent="Solicitud publicada ✓";
           try {
             const {error:matchError}=await supabaseClient.rpc("generar_matches",{p_solicitud_id:id});
@@ -1174,7 +1191,7 @@
             console.error("Solicitud guardada; error de matching:",matchError);
             mensaje.textContent=`Solicitud SV-${String(id).padStart(6,"0")} guardada. No pudimos completar la búsqueda de profesionales.`;
           }
-          iniciarSeguimiento(id);
+          iniciarSeguimiento(id,token);
         }catch(error){
           console.error("Error publicando solicitud:",error);
           mensaje.textContent="No pudimos confirmar la publicación. Revisá si ya aparece una solicitud antes de volver a intentar.";
@@ -1182,12 +1199,17 @@
         }
       });
 
-      const guardada=localStorage.getItem("sinVueltasSolicitudActiva");
-      if(guardada){
+      let guardada=null;
+      try{guardada=JSON.parse(localStorage.getItem(clave));}catch(e){console.error(e);}
+      if(!guardada&&localStorage.getItem("sinVueltasSolicitudActiva")){
+        localStorage.removeItem("sinVueltasSolicitudActiva");
+        mensaje.textContent="La solicitud anterior no tiene token de acceso. No fue cancelada. Podés publicar una nueva si lo necesitás.";
+      }
+      if(guardada?.id&&guardada?.token){
         extra.style.display="block";
         publicar.disabled=true;
         publicar.textContent="Solicitud publicada ✓";
-        iniciarSeguimiento(Number(guardada));
+        iniciarSeguimiento(Number(guardada.id),guardada.token);
       }
     })();
   </script>
