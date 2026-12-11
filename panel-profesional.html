@@ -47,6 +47,11 @@ h2.section{font-size:24px;margin:30px 0 18px}
  .top{display:block}.score{display:inline-block;margin-top:12px}
  .actions{grid-template-columns:1fr}.pass{order:2}
 }
+
+.profile-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.profile-head h2{margin:0;font-size:24px}.trade-list{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}.trade-tag{border:1px solid #1b6f78;border-radius:9px;padding:9px 12px;color:#2ee5cf;background:#103b40;font-weight:700}
+.trade-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}.trade-option{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid #34435f;border-radius:10px;cursor:pointer}.trade-option:has(input:checked){border-color:#2ee5cf;background:#103b40}.trade-option input{accent-color:#2ee5cf;width:18px;height:18px;flex-shrink:0}.profile-actions{display:flex;gap:10px;flex-wrap:wrap}.profile-actions button{padding:12px 18px;height:auto}.profile-error{color:#ffb2b2} [hidden]{display:none!important} button:disabled{opacity:.55;cursor:default}
+@media(max-width:480px){.trade-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -62,7 +67,7 @@ h2.section{font-size:24px;margin:30px 0 18px}
 <main>
 <div class="kicker">PANEL PROFESIONAL</div>
 <h1 id="welcome">Cargando...</h1>
-<p class="intro">Acá aparecen solicitudes compatibles con tu oficio, zona y preferencias. El contacto del cliente permanece protegido hasta avanzar con la oportunidad.</p>
+<p class="intro">Acá aparecen solicitudes compatibles con tus oficios, zona y preferencias. El contacto del cliente permanece protegido hasta avanzar con la oportunidad.</p>
 
 <div id="live" class="live">
 <span class="live-dot"></span>
@@ -75,6 +80,18 @@ h2.section{font-size:24px;margin:30px 0 18px}
 <div class="stat"><small>Zona</small><strong id="zone">—</strong></div>
 </section>
 
+<section class="card" id="profile" hidden>
+ <div class="profile-head"><h2>Mi perfil</h2><button type="button" class="logout" id="edit-trades" disabled>Editar oficios</button></div>
+ <p class="place">Mis profesiones</p>
+ <div class="trade-list" id="trade-list">Cargando profesiones...</div>
+ <div id="trade-editor" hidden>
+  <p class="place">Seleccioná todos los oficios que realizás. Conservá al menos uno.</p>
+  <div class="trade-grid" id="trade-grid"></div>
+  <p class="place" id="trade-count"></p>
+  <div class="profile-actions"><button type="button" class="interest" id="save-trades">Guardar cambios</button><button type="button" class="pass" id="cancel-trades">Cancelar</button></div>
+ </div>
+ <div class="message" id="trade-message" role="status" aria-live="polite"></div>
+</section>
 <h2 class="section">Nuevas oportunidades</h2>
 <div id="list"><div class="empty">Cargando oportunidades...</div></div>
 </main>
@@ -107,6 +124,57 @@ document.getElementById("logout").onclick=async()=>{
  if(realtimeChannel)await sb.removeChannel(realtimeChannel);
  await sb.auth.signOut();
  location.href="index.html";
+};
+
+
+const categorias=["Electricista","Plomero","Aire acondicionado","Herrero","Pintor","Jardinero","Seguridad electrónica","Reparaciones del hogar","Otro"];
+const byId=id=>document.getElementById(id);
+let oficiosGuardados=[], oficiosElegidos=[], guardando=false;
+function mensajeOficios(texto,error=false){
+ const el=byId("trade-message");el.textContent=texto;el.classList.toggle("profile-error",error);
+}
+function mostrarOficios(){
+ const el=byId("trade-list");el.replaceChildren();
+ for(const oficio of oficiosGuardados){const tag=document.createElement("span");tag.className="trade-tag";tag.textContent=oficio;el.append(tag);}
+ if(!oficiosGuardados.length)el.textContent="No hay oficios registrados.";
+}
+async function cargarOficios(){
+ byId("profile").hidden=false;byId("edit-trades").disabled=true;
+ try{
+  const {data,error}=await sb.from("profesionales_oficios").select("oficio").eq("profesional_id",profesional.id);
+  if(error)throw error;
+  oficiosGuardados=[...new Set([profesional.oficio,...(data||[]).map(x=>x.oficio)].filter(Boolean))];
+  mostrarOficios();byId("edit-trades").disabled=false;mensajeOficios("");
+ }catch(error){console.error(error);byId("trade-list").textContent="No pudimos cargar tus profesiones.";mensajeOficios("Recargá la página para intentar nuevamente.",true);}
+}
+function actualizarEditor(){
+ byId("trade-count").textContent=oficiosElegidos.length+" profesiones seleccionadas";
+ byId("save-trades").disabled=guardando||!oficiosElegidos.length||oficiosElegidos.some(x=>!categorias.includes(x));
+}
+byId("edit-trades").onclick=()=>{
+ oficiosElegidos=[...oficiosGuardados];const grid=byId("trade-grid");grid.replaceChildren();
+ for(const oficio of new Set([...categorias,...oficiosGuardados])){
+  const label=document.createElement("label");label.className="trade-option";
+  const input=document.createElement("input");input.type="checkbox";input.checked=oficiosElegidos.includes(oficio);
+  input.onchange=()=>{oficiosElegidos=input.checked?[...oficiosElegidos,oficio]:oficiosElegidos.filter(x=>x!==oficio);actualizarEditor();};
+  label.append(input,document.createTextNode(oficio));grid.append(label);
+ }
+ byId("trade-editor").hidden=false;byId("edit-trades").hidden=true;mensajeOficios(oficiosElegidos.some(x=>!categorias.includes(x))?"Reemplazá los oficios antiguos que no figuran en las categorías actuales.":"");actualizarEditor();
+};
+function cerrarEditor(){byId("trade-editor").hidden=true;byId("edit-trades").hidden=false;}
+byId("cancel-trades").onclick=()=>{if(!guardando){cerrarEditor();mensajeOficios("");}};
+byId("save-trades").onclick=async()=>{
+ if(guardando||!oficiosElegidos.length)return;
+ guardando=true;actualizarEditor();byId("cancel-trades").disabled=true;
+ byId("trade-grid").querySelectorAll("input").forEach(x=>x.disabled=true);
+ byId("save-trades").textContent="Guardando...";
+ try{
+  const {data,error}=await sb.rpc("actualizar_mis_oficios",{p_oficios:oficiosElegidos});
+  if(error)throw error;
+  if(!Array.isArray(data)||!data.length)throw new Error("Respuesta inesperada");
+  oficiosGuardados=[...data];profesional.oficio=data[0];mostrarOficios();cerrarEditor();mensajeOficios("Tus profesiones se guardaron correctamente.");
+ }catch(error){console.error(error);mensajeOficios("No pudimos guardar los cambios. Intentá nuevamente.",true);}
+ finally{guardando=false;byId("cancel-trades").disabled=false;byId("trade-grid").querySelectorAll("input").forEach(x=>x.disabled=false);byId("save-trades").textContent="Guardar cambios";actualizarEditor();}
 };
 
 function mostrarAviso(texto){
@@ -319,6 +387,7 @@ function iniciarRealtime(){
   p.activo?(p.disponible?"Disponible":"Activo"):"Inactivo";
  document.getElementById("zone").textContent=p.localidad||"—";
 
+ await cargarOficios();
  await cargarOportunidades();
  iniciarRealtime();
 })();
