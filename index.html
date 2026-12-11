@@ -257,6 +257,8 @@
                     <option value="Plomería">Plomería</option>
                     <option value="Aire acondicionado">Aire acondicionado</option>
                     <option value="Herrería">Herrería</option>
+                    <option value="Jardinero">Jardinería</option>
+                    <option value="Pintor">Pintura</option>
                     <option value="Reparaciones del hogar">Reparaciones del hogar</option>
                     <option value="Seguridad electrónica">Seguridad electrónica</option>
                   </select>
@@ -457,7 +459,7 @@
 
             <div class="map-top-label">
               <span class="live-dot"></span>
-              Profesionales activos en tu zona
+              Zona de cobertura inicial
             </div>
 
             <div id="map"></div>
@@ -468,7 +470,7 @@
 
               <div>
                 <strong>Escobar</strong>
-                <small>Actividad en tiempo real</small>
+                <small>Área de referencia</small>
               </div>
 
             </div>
@@ -650,9 +652,8 @@
           <h3>Pintores</h3>
 
           <div class="category-counter">
-
-            <strong>—</strong>
-            <span>próximamente</span>
+            <strong id="pintores-count">...</strong>
+            <span>disponibles</span>
 
           </div>
 
@@ -669,9 +670,8 @@
           <h3>Jardineros</h3>
 
           <div class="category-counter">
-
-            <strong>—</strong>
-            <span>próximamente</span>
+            <strong id="jardineros-count">...</strong>
+            <span>disponibles</span>
 
           </div>
 
@@ -1028,7 +1028,7 @@
   <!-- TU APP.JS ACTUAL -->
   <!-- ===================================================== -->
 
-  <script src="app.js"></script>
+  <script src="app.js?v=11"></script>
 
   <!-- ===================================================== -->
   <!-- PUBLICACIÓN Y SEGUIMIENTO DE SOLICITUD -->
@@ -1238,90 +1238,6 @@
         attribution: "&copy; OpenStreetMap"
       }
     ).addTo(mapa);
-
-    const professionalIcon = L.divIcon({
-
-      className: "custom-marker-wrapper",
-
-      html: `
-        <div class="custom-map-marker">
-          <span></span>
-        </div>
-      `,
-
-      iconSize: [30, 30],
-
-      iconAnchor: [15, 15]
-
-    });
-
-    const demoProfessionals = [
-
-      {
-        nombre: "Carlos Prueba",
-        oficio: "Electricista",
-        lat: -34.3484,
-        lng: -58.7927
-      },
-
-      {
-        nombre: "Profesional",
-        oficio: "Plomería",
-        lat: -34.342,
-        lng: -58.780
-      },
-
-      {
-        nombre: "Profesional",
-        oficio: "Aire acondicionado",
-        lat: -34.365,
-        lng: -58.755
-      },
-
-      {
-        nombre: "Profesional",
-        oficio: "Herrería",
-        lat: -34.335,
-        lng: -58.815
-      }
-
-    ];
-
-    demoProfessionals.forEach(
-      profesional => {
-
-        L.marker(
-          [
-            profesional.lat,
-            profesional.lng
-          ],
-          {
-            icon: professionalIcon
-          }
-        )
-        .addTo(mapa)
-        .bindPopup(
-          `
-            <div class="map-popup">
-
-              <strong>
-                ${profesional.nombre}
-              </strong>
-
-              <span>
-                ${profesional.oficio}
-              </span>
-
-              <small>
-                Disponible ahora
-              </small>
-
-            </div>
-          `
-        );
-
-      }
-    );
 
     L.circle(
       [-34.3484, -58.7927],
