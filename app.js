@@ -8,186 +8,166 @@ const supabaseClient = supabase.createClient(
 
 window.supabaseClient = supabaseClient;
 
-
 // ======================================================
-// ZONAS INICIALES SIN VUELTAS
-// ======================================================
-
-const ZONAS_INICIALES = [
-  "Escobar",
-  "Belén de Escobar",
-  "Matheu",
-  "Garín",
-  "Pilar",
-  "Campana",
-  "Zárate"
-];
-
-
-// ======================================================
-// CONTADOR TOTAL
+// SIN VUELTAS MARK 1.1 - MULTIOFICIO
 // ======================================================
 
-async function cargarDisponibles() {
+const CATEGORIAS = {
+  "Electricista": "electricistas-count",
+  "Plomero": "plomeros-count",
+  "Aire acondicionado": "aires-count",
+  "Herrero": "herreros-count",
+  "Pintor": "pintores-count",
+  "Jardinero": "jardineros-count",
+  "Seguridad electrónica": "seguridad-count",
+  "Reparaciones del hogar": "reparaciones-count",
+  "Otro": "otros-count"
+};
 
-  const texto =
-    document.getElementById("availability-text");
+const escapar = valor => String(valor ?? "")
+  .replaceAll("&", "&amp;")
+  .replaceAll("<", "&lt;")
+  .replaceAll(">", "&gt;")
+  .replaceAll('"', "&quot;")
+  .replaceAll("'", "&#39;");
 
-  if (!texto) return;
+let cargandoDisponibilidad = false;
 
-  const { count, error } = await supabaseClient
-    .from("profesionales")
-    .select("*", {
-      count: "exact",
-      head: true
-    })
-    .in("localidad", ZONAS_INICIALES)
-    .eq("disponible", true)
-    .eq("activo", true);
+// ======================================================
+// DISPONIBILIDAD REAL DESDE SUPABASE
+// ======================================================
 
-  if (error) {
+async function cargarDisponibilidad() {
+
+  if (cargandoDisponibilidad) return;
+
+  cargandoDisponibilidad = true;
+
+  const texto = document.getElementById(
+    "availability-text"
+  );
+
+  try {
+
+    const { data, error } = await supabaseClient
+      .rpc("disponibilidad_publica_v2");
+
+    if (error) throw error;
+
+    if (!data) {
+      throw new Error("Respuesta vacía");
+    }
+
+    const total = Number(data.total ?? 0);
+
+    if (texto) {
+      texto.textContent = total === 1
+        ? "1 profesional disponible ahora"
+        : `${total} profesionales disponibles ahora`;
+    }
+
+    // CONTADORES POR OFICIO
+
+    const conteos = data.por_oficio || {};
+
+    Object.entries(CATEGORIAS).forEach(
+      ([oficio, elementoId]) => {
+
+        const elemento =
+          document.getElementById(elementoId);
+
+        if (elemento) {
+          elemento.textContent =
+            Number(conteos[oficio] ?? 0);
+        }
+
+      }
+    );
+
+    // TARJETAS PROFESIONALES
+
+    mostrarProfesionales(
+      data.profesionales || []
+    );
+
+  } catch (error) {
 
     console.error(
-      "Error al consultar Supabase:",
+      "Error de disponibilidad:",
       error
     );
 
-    texto.textContent =
-      "No se pudo cargar la disponibilidad";
+    if (texto) {
+      texto.textContent =
+        "No se pudo cargar la disponibilidad";
+    }
 
-    return;
-  }
+    Object.values(CATEGORIAS).forEach(id => {
 
-  texto.textContent =
-    count === 1
-      ? "1 profesional disponible ahora"
-      : `${count} profesionales disponibles ahora`;
-}
+      const elemento =
+        document.getElementById(id);
 
+      if (elemento) {
+        elemento.textContent = "—";
+      }
 
-// ======================================================
-// CONTADORES POR OFICIO
-// ======================================================
+    });
 
-async function contarPorOficio(
-  oficio,
-  elementoId
-) {
-
-  const elemento =
-    document.getElementById(elementoId);
-
-  if (!elemento) return;
-
-  const { count, error } = await supabaseClient
-    .from("profesionales")
-    .select("*", {
-      count: "exact",
-      head: true
-    })
-    .in("localidad", ZONAS_INICIALES)
-    .eq("disponible", true)
-    .eq("activo", true)
-    .eq("oficio", oficio);
-
-  if (error) {
-
-    console.error(
-      `Error consultando ${oficio}:`,
-      error
-    );
-
-    elemento.textContent = "—";
-
-    return;
-  }
-
-  elemento.textContent = count;
-}
-
-
-// ======================================================
-// CARGAMOS CONTADORES
-// ======================================================
-
-cargarDisponibles();
-
-contarPorOficio(
-  "Electricista",
-  "electricistas-count"
-);
-
-contarPorOficio(
-  "Plomero",
-  "plomeros-count"
-);
-
-contarPorOficio(
-  "Aire acondicionado",
-  "aires-count"
-);
-
-contarPorOficio(
-  "Herrero",
-  "herreros-count"
-);
-
-
-// ======================================================
-// PROFESIONALES DISPONIBLES
-// ======================================================
-
-async function cargarProfesionales() {
-
-  const contenedor =
-    document.getElementById(
+    const contenedor = document.getElementById(
       "professionals-container"
     );
 
+    if (contenedor) {
+      contenedor.textContent =
+        "No pudimos cargar los profesionales.";
+    }
+
+  } finally {
+
+    cargandoDisponibilidad = false;
+
+  }
+
+}
+
+// ======================================================
+// TARJETAS MULTIOFICIO
+// ======================================================
+
+function mostrarProfesionales(profesionales) {
+
+  const contenedor = document.getElementById(
+    "professionals-container"
+  );
+
   if (!contenedor) return;
-
-  const { data, error } = await supabaseClient
-    .from("profesionales")
-    .select(
-      "nombre, oficio, localidad, radio_km"
-    )
-    .in("localidad", ZONAS_INICIALES)
-    .eq("disponible", true)
-    .eq("activo", true)
-    .limit(6);
-
-  if (error) {
-
-    console.error(
-      "Error cargando profesionales:",
-      error
-    );
-
-    contenedor.innerHTML =
-      "<p>No pudimos cargar los profesionales.</p>";
-
-    return;
-  }
-
-  if (!data || data.length === 0) {
-
-    contenedor.innerHTML =
-      "<p>No hay profesionales disponibles en este momento.</p>";
-
-    return;
-  }
 
   contenedor.innerHTML = "";
 
-  data.forEach((profesional) => {
+  if (!profesionales.length) {
+
+    contenedor.textContent =
+      "No hay profesionales disponibles en este momento.";
+
+    return;
+
+  }
+
+  profesionales.forEach(profesional => {
 
     const tarjeta =
       document.createElement("article");
 
-    tarjeta.className =
-      "professional-card";
+    tarjeta.className = "professional-card";
+
+    const oficios = Array.isArray(
+      profesional.oficios
+    )
+      ? profesional.oficios.join(" · ")
+      : "";
 
     tarjeta.innerHTML = `
+
       <div class="professional-top">
 
         <div class="professional-avatar">
@@ -195,8 +175,15 @@ async function cargarProfesionales() {
         </div>
 
         <div class="professional-info">
-          <h3>${profesional.nombre}</h3>
-          <p>${profesional.oficio}</p>
+
+          <h3>
+            ${escapar(profesional.nombre)}
+          </h3>
+
+          <p>
+            ${escapar(oficios)}
+          </p>
+
         </div>
 
         <span class="available-badge">
@@ -208,11 +195,11 @@ async function cargarProfesionales() {
       <div class="professional-details">
 
         <span>
-          📍 ${profesional.localidad}
+          📍 ${escapar(profesional.localidad)}
         </span>
 
         <span>
-          📡 Hasta ${profesional.radio_km} km
+          📡 Hasta ${escapar(profesional.radio_km)} km
         </span>
 
       </div>
@@ -221,18 +208,48 @@ async function cargarProfesionales() {
         class="profile-button"
         type="button"
       >
-        Ver profesional
+        Solicitar servicio
       </button>
+
     `;
+
+    tarjeta.querySelector(
+      ".profile-button"
+    ).addEventListener("click", () => {
+
+      const formulario =
+        document.getElementById(
+          "solicitud-form"
+        );
+
+      if (formulario) {
+
+        formulario.scrollIntoView({
+          behavior: "smooth",
+          block: "center"
+        });
+
+        document.getElementById(
+          "solicitud-servicio"
+        )?.focus();
+
+      }
+
+    });
 
     contenedor.appendChild(tarjeta);
 
   });
+
 }
 
-
 // ======================================================
-// INICIAR CARGA
+// CARGA INICIAL Y ACTUALIZACIÓN AUTOMÁTICA
 // ======================================================
 
-cargarProfesionales();
+cargarDisponibilidad();
+
+setInterval(
+  cargarDisponibilidad,
+  30000
+);
