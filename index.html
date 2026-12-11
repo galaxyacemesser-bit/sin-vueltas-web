@@ -1178,19 +1178,9 @@
           const respuesta=Array.isArray(solicitudId)?solicitudId[0]:solicitudId;
           const id=Number(respuesta?.solicitud_id), token=respuesta?.token;
           if(!id||!token)throw new Error("Respuesta de publicación incompleta");
-          // El pedido ya existe: guardar su ID ANTES de intentar el matching.
+          // Supabase ya ejecutó el matching dentro de la publicación.
           localStorage.setItem(clave,JSON.stringify({id,token}));
           publicar.textContent="Solicitud publicada ✓";
-          try {
-            const {error:matchError}=await supabaseClient.rpc("generar_matches",{p_solicitud_id:id});
-            if(matchError) {
-              console.error("Solicitud guardada; error de matching:",matchError);
-              mensaje.textContent=`Solicitud SV-${String(id).padStart(6,"0")} guardada. Hubo un problema al buscar profesionales; no vuelvas a publicarla.`;
-            }
-          } catch(matchError) {
-            console.error("Solicitud guardada; error de matching:",matchError);
-            mensaje.textContent=`Solicitud SV-${String(id).padStart(6,"0")} guardada. No pudimos completar la búsqueda de profesionales.`;
-          }
           iniciarSeguimiento(id,token);
         }catch(error){
           console.error("Error publicando solicitud:",error);
