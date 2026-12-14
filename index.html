@@ -310,6 +310,15 @@
 
             </form>
 
+            <div id="acceso-cliente" style="margin-top:16px;padding:15px;border:1px solid rgba(20,231,183,.35);border-radius:12px;background:rgba(5,8,23,.65);color:#fff;">
+              <strong>¿Primera vez en Sin Vueltas?</strong>
+              <p style="font-size:13px;line-height:1.5;margin:6px 0 12px;color:#c5d4e7;">Creá tu cuenta gratis para publicar solicitudes y recibir respuestas de profesionales.</p>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                <a href="registro-cliente.html" style="background:#14e7b7;color:#05131b;padding:11px 16px;border-radius:8px;text-decoration:none;font-weight:700;">Registrarme como cliente</a>
+                <a href="login-cliente.html" style="color:#14e7b7;padding:10px;text-decoration:underline;font-weight:600;">Ya tengo cuenta · Iniciar sesión</a>
+              </div>
+            </div>
+
             <div
               id="solicitud-extra"
               style="display:none; margin-top:18px;"
@@ -1042,6 +1051,28 @@
       const publicar=document.getElementById("publicar-solicitud");
       const mensaje=document.getElementById("solicitud-mensaje");
       if(!form||!extra||!publicar)return;
+      const accesoCliente=document.getElementById("acceso-cliente");
+      if(typeof supabaseClient!=="undefined"){
+        supabaseClient.auth.getSession().then(({data})=>{
+          if(data?.session) accesoCliente.style.display="none";
+        }).catch(()=>{});
+        supabaseClient.auth.onAuthStateChange((_event,session)=>{
+          accesoCliente.style.display=session?"none":"block";
+        });
+      }
+      const draftKey="svBorradorClienteV1";
+      const fields=["solicitud-servicio","solicitud-localidad","cliente-nombre","cliente-telefono","solicitud-descripcion","solicitud-urgente"];
+      function guardarBorrador(){
+        try {const values=Object.fromEntries(fields.map(id=>{const el=document.getElementById(id);return [id,el.type==="checkbox"?el.checked:el.value];}));localStorage.setItem(draftKey,JSON.stringify({values,expires:Date.now()+86400000}));return true;}catch(e){return false;}
+      }
+      function borrarBorrador(){try{localStorage.removeItem(draftKey);}catch(e){}}
+      function recuperarBorrador(){try{const d=JSON.parse(localStorage.getItem(draftKey));if(!d)return false;if(d.expires<Date.now()){borrarBorrador();return false;}for(const id of fields){const el=document.getElementById(id);if(el.type==="checkbox")el.checked=!!d.values[id];else el.value=d.values[id]||"";}extra.style.display="block";mensaje.textContent="Recuperamos tu borrador. Revisá los datos y pulsá Publicar solicitud para confirmar.";return true;}catch(e){return false;}}
+      function pedirCuenta(){
+        if(!guardarBorrador()){mensaje.textContent="No pudimos guardar el borrador. Habilitá el almacenamiento del navegador antes de continuar.";return;}
+        mensaje.innerHTML=`<div style="padding:16px;border:1px solid #14e7b7;border-radius:12px"><strong>¡Tu solicitud está casi lista!</strong><p>Creá tu cuenta gratuita para recibir respuestas. Guardamos tu borrador en este navegador por 24 horas.</p><a href="registro-cliente.html" style="display:block;background:#14e7b7;color:#05131b;padding:12px;border-radius:8px;text-align:center;font-weight:700">Registrarme y continuar</a><p><a href="login-cliente.html" style="color:#14e7b7">Ya tengo cuenta · Iniciar sesión</a></p><button type="button" id="descartar-borrador">Descartar borrador</button></div>`;
+        document.getElementById("descartar-borrador").onclick=()=>{borrarBorrador();mensaje.textContent="Borrador descartado.";};
+        mensaje.scrollIntoView({behavior:"smooth",block:"center"});
+      }
       let seguimientoTimer=null;
       let activa=null, cancelando=false;
       const clave="sinVueltasSolicitudSegura";
@@ -1170,10 +1201,12 @@
         const localidad=document.getElementById("solicitud-localidad").value;
         const descripcion=document.getElementById("solicitud-descripcion").value.trim();
         const urgente=document.getElementById("solicitud-urgente").checked;
-        if(!nombre||!telefono||!servicio||!localidad||!descripcion){mensaje.textContent="Completá nombre, WhatsApp y una breve descripción.";return;}
+        if(!nombre||!telefono||!servicio||!localidad||descripcion.length<10){mensaje.textContent="Completá nombre, WhatsApp y una descripción de al menos 10 caracteres.";return;}
         if(typeof supabaseClient==="undefined"){mensaje.textContent="No pudimos conectar con Sin Vueltas. Recargá la página e intentá nuevamente.";return;}
-        const {data:{session}}=await supabaseClient.auth.getSession();
-        if(!session){location.href="login-cliente.html";return;}
+        publicar.disabled=true;
+        const {data:{session},error:authError}=await supabaseClient.auth.getSession();
+        if(authError){publicar.disabled=false;mensaje.textContent="No pudimos verificar tu sesión. Intentá nuevamente.";return;}
+        if(!session){publicar.disabled=false;pedirCuenta();return;}
         publicar.disabled=true; publicar.textContent="Buscando profesionales..."; mensaje.textContent="";
         try{
           const {data:solicitudId,error:solicitudError}=await supabaseClient.rpc("publicar_solicitud_segura",{p_cliente_nombre:nombre,p_telefono:telefono,p_servicio:servicio,p_localidad:localidad,p_modalidad:urgente?"urgente":"ahora",p_descripcion:descripcion,p_tipo_cliente:"domicilio",p_urgente:urgente});
@@ -1181,6 +1214,7 @@
           const respuesta=Array.isArray(solicitudId)?solicitudId[0]:solicitudId;
           const id=Number(respuesta?.solicitud_id), token=respuesta?.token;
           if(!id||!token)throw new Error("Respuesta de publicación incompleta");
+          borrarBorrador();
           // Supabase ya ejecutó el matching dentro de la publicación.
           location.href="panel-cliente.html";
         }catch(error){
@@ -1190,13 +1224,18 @@
         }
       });
 
+      const recuperado=recuperarBorrador();
+      if(recuperado){
+        const descartar=document.createElement("button");descartar.type="button";descartar.textContent="Descartar borrador";descartar.onclick=()=>{borrarBorrador();for(const id of fields){const el=document.getElementById(id);if(el.type==="checkbox")el.checked=false;else el.value="";}mensaje.textContent="Borrador descartado.";};mensaje.append(document.createElement("br"),descartar);
+        extra.scrollIntoView({block:"center"});
+      }
       let guardada=null;
       try{guardada=JSON.parse(localStorage.getItem(clave));}catch(e){console.error(e);}
       if(!guardada&&localStorage.getItem("sinVueltasSolicitudActiva")){
         localStorage.removeItem("sinVueltasSolicitudActiva");
         mensaje.textContent="La solicitud anterior no tiene token de acceso. No fue cancelada. Podés publicar una nueva si lo necesitás.";
       }
-      if(guardada?.id&&guardada?.token){
+      if(!recuperado&&guardada?.id&&guardada?.token){
         extra.style.display="block";
         publicar.disabled=true;
         publicar.textContent="Solicitud publicada ✓";
