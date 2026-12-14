@@ -163,6 +163,7 @@
 
       <!-- ACCIONES HEADER -->
       <div class="header-actions">
+<a class="login-button" href="panel-cliente.html">Mis solicitudes</a>
 
         <button class="location-button">
           <span>●</span>
@@ -174,7 +175,7 @@
           type="button"
           onclick="window.location.href='login-profesional.html'"
         >
-          Iniciar sesión
+          Acceso profesional
         </button>
 
         <button
@@ -1146,7 +1147,7 @@
         if(activa!==actual||cancelando)return;
         if(error){console.error("Error consultando estado:",error);mensaje.textContent="No pudimos consultar el estado. Reintentando…";return;}
         const d=Array.isArray(data)?data[0]:data;
-        if(!d)return;
+        if(!d){mensaje.textContent="No se encontró la solicitud guardada."; publicar.disabled=false; publicar.textContent="Publicar solicitud"; detenerSeguimientoLocal(); return;}
         if(d.estado_solicitud==="cancelada"){mostrarCancelada();return;}
         if(Number(d.cantidad_interesados)>0){
           mostrarInteresado(d);
@@ -1171,6 +1172,8 @@
         const urgente=document.getElementById("solicitud-urgente").checked;
         if(!nombre||!telefono||!servicio||!localidad||!descripcion){mensaje.textContent="Completá nombre, WhatsApp y una breve descripción.";return;}
         if(typeof supabaseClient==="undefined"){mensaje.textContent="No pudimos conectar con Sin Vueltas. Recargá la página e intentá nuevamente.";return;}
+        const {data:{session}}=await supabaseClient.auth.getSession();
+        if(!session){location.href="login-cliente.html";return;}
         publicar.disabled=true; publicar.textContent="Buscando profesionales..."; mensaje.textContent="";
         try{
           const {data:solicitudId,error:solicitudError}=await supabaseClient.rpc("publicar_solicitud_segura",{p_cliente_nombre:nombre,p_telefono:telefono,p_servicio:servicio,p_localidad:localidad,p_modalidad:urgente?"urgente":"ahora",p_descripcion:descripcion,p_tipo_cliente:"domicilio",p_urgente:urgente});
@@ -1179,9 +1182,7 @@
           const id=Number(respuesta?.solicitud_id), token=respuesta?.token;
           if(!id||!token)throw new Error("Respuesta de publicación incompleta");
           // Supabase ya ejecutó el matching dentro de la publicación.
-          localStorage.setItem(clave,JSON.stringify({id,token}));
-          publicar.textContent="Solicitud publicada ✓";
-          iniciarSeguimiento(id,token);
+          location.href="panel-cliente.html";
         }catch(error){
           console.error("Error publicando solicitud:",error);
           mensaje.textContent="No pudimos confirmar la publicación. Revisá si ya aparece una solicitud antes de volver a intentar.";
